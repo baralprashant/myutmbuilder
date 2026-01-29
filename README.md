@@ -1,4 +1,4 @@
-# MPUTM
+# MYUTM
 
 A simple UTM link builder for marketing campaigns. Create, save, and manage UTM-tagged URLs in one place.
 
