@@ -4,106 +4,55 @@ import { useState } from 'react';
 import { PresetCard } from './preset-card';
 import { PresetForm } from './preset-form';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useToast } from '@/components/ui/toast';
-import type { Preset } from '@/db/schema';
+import { useLocalCollection } from '@/hooks/use-local-collection';
+import { createPreset, savedPresets } from '@/lib/storage/collections';
+import type { SavedPreset } from '@/lib/storage/types';
 
-interface PresetListProps {
-  initialPresets: Preset[];
-}
+export type PresetInput = Omit<
+  SavedPreset,
+  'id' | 'createdAt' | 'updatedAt'
+>;
 
-export function PresetList({ initialPresets }: PresetListProps) {
+export function PresetList() {
   const { addToast } = useToast();
-  const [presets, setPresets] = useState<Preset[]>(initialPresets);
+  const presets = useLocalCollection(savedPresets);
+
   const [showForm, setShowForm] = useState(false);
-  const [editingPreset, setEditingPreset] = useState<Preset | null>(null);
+  const [editingPreset, setEditingPreset] = useState<SavedPreset | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-  const handleCreate = async (data: {
-    name: string;
-    description?: string;
-    defaultSource?: string;
-    defaultMedium?: string;
-    defaultCampaign?: string;
-    defaultId?: string;
-    defaultTerm?: string;
-    defaultContent?: string;
-    autoLowercase?: boolean;
-  }) => {
-    try {
-      const response = await fetch('/api/presets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-
-      const result = await response.json();
-
-      if (result.success) {
-        setPresets([result.data, ...presets]);
-        setShowForm(false);
-        addToast('Preset created successfully!', 'success');
-      } else {
-        addToast(result.error || 'Failed to create preset', 'error');
-      }
-    } catch {
-      addToast('Failed to create preset', 'error');
-    }
+  const report = (ok: boolean, success: string, failure: string) => {
+    addToast(ok ? success : failure, ok ? 'success' : 'error');
   };
 
-  const handleUpdate = async (data: {
-    name: string;
-    description?: string;
-    defaultSource?: string;
-    defaultMedium?: string;
-    defaultCampaign?: string;
-    defaultId?: string;
-    defaultTerm?: string;
-    defaultContent?: string;
-    autoLowercase?: boolean;
-  }) => {
+  const handleCreate = async (data: PresetInput) => {
+    const outcome = savedPresets.add(createPreset(data));
+    if (outcome.ok) setShowForm(false);
+
+    report(outcome.ok, 'Preset created.', 'Could not save preset.');
+  };
+
+  const handleUpdate = async (data: PresetInput) => {
     if (!editingPreset) return;
 
-    try {
-      const response = await fetch(`/api/presets/${editingPreset.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
+    const outcome = savedPresets.update(editingPreset.id, {
+      ...data,
+      updatedAt: new Date().toISOString(),
+    });
+    if (outcome.ok) setEditingPreset(null);
 
-      const result = await response.json();
-
-      if (result.success) {
-        setPresets(
-          presets.map((p) => (p.id === editingPreset.id ? result.data : p))
-        );
-        setEditingPreset(null);
-        addToast('Preset updated successfully!', 'success');
-      } else {
-        addToast(result.error || 'Failed to update preset', 'error');
-      }
-    } catch {
-      addToast('Failed to update preset', 'error');
-    }
+    report(outcome.ok, 'Preset updated.', 'Could not update preset.');
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this preset?')) return;
+  const handleConfirmDelete = () => {
+    if (!pendingDeleteId) return;
 
-    try {
-      const response = await fetch(`/api/presets/${id}`, {
-        method: 'DELETE',
-      });
+    const outcome = savedPresets.remove(pendingDeleteId);
+    setPendingDeleteId(null);
 
-      const result = await response.json();
-
-      if (result.success) {
-        setPresets(presets.filter((p) => p.id !== id));
-        addToast('Preset deleted successfully!', 'success');
-      } else {
-        addToast(result.error || 'Failed to delete preset', 'error');
-      }
-    } catch {
-      addToast('Failed to delete preset', 'error');
-    }
+    report(outcome.ok, 'Preset deleted.', 'Could not delete preset.');
   };
 
   return (
@@ -115,6 +64,7 @@ export function PresetList({ initialPresets }: PresetListProps) {
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
+            aria-hidden="true"
           >
             <path
               strokeLinecap="round"
@@ -132,7 +82,11 @@ export function PresetList({ initialPresets }: PresetListProps) {
       )}
 
       {editingPreset && (
+        // The key forces a remount when switching between presets. Without it
+        // React reuses the instance and the form keeps the previous preset's
+        // values, because the fields initialise from props only once.
         <PresetForm
+          key={editingPreset.id}
           preset={editingPreset}
           onSubmit={handleUpdate}
           onCancel={() => setEditingPreset(null)}
@@ -145,8 +99,8 @@ export function PresetList({ initialPresets }: PresetListProps) {
             <PresetCard
               key={preset.id}
               preset={preset}
-              onEdit={(p) => setEditingPreset(p)}
-              onDelete={handleDelete}
+              onEdit={setEditingPreset}
+              onDelete={setPendingDeleteId}
             />
           ))}
         </div>
@@ -159,6 +113,16 @@ export function PresetList({ initialPresets }: PresetListProps) {
           </div>
         )
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        title="Delete this preset?"
+        description="It will be removed from this browser. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setPendingDeleteId(null)}
+      />
     </div>
   );
 }

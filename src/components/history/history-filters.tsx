@@ -7,7 +7,6 @@ interface HistoryFiltersProps {
   search: string;
   onSearchChange: (value: string) => void;
   onExport: () => void;
-  exporting?: boolean;
   hasLinks: boolean;
 }
 
@@ -15,13 +14,13 @@ export function HistoryFilters({
   search,
   onSearchChange,
   onExport,
-  exporting = false,
   hasLinks,
 }: HistoryFiltersProps) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="relative flex-1 max-w-sm">
         <svg
+          aria-hidden="true"
           className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
           fill="none"
           stroke="currentColor"
@@ -36,6 +35,7 @@ export function HistoryFilters({
         </svg>
         <Input
           type="search"
+          aria-label="Search saved links"
           placeholder="Search links..."
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -46,10 +46,10 @@ export function HistoryFilters({
       <Button
         variant="outline"
         onClick={onExport}
-        disabled={!hasLinks || exporting}
-        loading={exporting}
+        disabled={!hasLinks}
       >
         <svg
+          aria-hidden="true"
           className="mr-2 h-4 w-4"
           fill="none"
           stroke="currentColor"

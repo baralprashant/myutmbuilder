@@ -1,14 +1,61 @@
-# MYUTM
+# UTMmacro
 
-A simple UTM link builder for marketing campaigns. Create, save, and manage UTM-tagged URLs in one place.
+A UTM link builder for paid media. It keeps ad platform macros literal so Meta,
+Google and TikTok can actually substitute them, and it tells you which GA4
+default channel your traffic will land in before you spend anything.
 
-## What it does
+## Why it exists
 
-- Build UTM tracking URLs with all standard parameters
-- Save and reuse presets for common campaigns
-- Bulk generate links
-- View history of previously created links
+Most UTM builders run values through `URLSearchParams`, which turns
+`{{campaign.name}}` into `%7B%7Bcampaign.name%7D%7D`. No ad platform substitutes
+that. This one assembles the query string so recognised macros survive as
+literal text, while everything else is encoded normally.
+
+It also preserves case for TikTok, whose macros are uppercase, and warns when a
+`utm_medium` such as `newsletter` would land in GA4's Unassigned bucket.
+
+## Features
+
+- Per-platform builders for Meta, Google Ads, TikTok and LinkedIn, with macro
+  tables transcribed from each platform's own documentation
+- GA4 default channel validation with one-click fixes
+- Bulk generation: every combination from lists, or row by row, capped at 1,000
+- CSV export, with spreadsheet formula injection neutralised
+- Saved links and presets, stored in the browser with no account needed
+- Light and dark themes
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env.local   # then fill in NEXT_PUBLIC_SITE_URL
+npm run dev
+```
+
+The free tier runs entirely in the browser, so no database is needed to develop
+or run the app.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm test` | Vitest suite |
+| `npm run lint` | ESLint |
+| `npm run db:push` | Sync the Drizzle schema to Postgres |
+| `npm run db:generate` | Generate a migration from the schema |
+
+## Environment
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | In production | Canonical URLs, Open Graph tags, sitemap |
+| `DATABASE_URL` | Only for cloud sync | Neon Postgres connection string |
+| `NEXT_PUBLIC_POSTHOG_KEY` | No | Analytics and error tracking. Blank disables it and the library is never downloaded |
 
 ## Tech
 
-Built with Next.js, Tailwind CSS, Drizzle ORM.
+Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Zod 4, and Drizzle
+ORM with Neon for the cloud sync tier. UI primitives are hand written, with no
+component library dependency.

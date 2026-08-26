@@ -10,7 +10,7 @@ const getSnapshot = () => true;
 const getServerSnapshot = () => false;
 
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(emptySubscribe, getSnapshot, getServerSnapshot);
 
   if (!mounted) {
@@ -25,11 +25,12 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon"
-      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+      onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+      aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} mode`}
     >
-      {theme === 'dark' ? (
+      {resolvedTheme === 'dark' ? (
         <svg
+          aria-hidden="true"
           className="h-5 w-5"
           fill="none"
           stroke="currentColor"
@@ -44,6 +45,7 @@ export function ThemeToggle() {
         </svg>
       ) : (
         <svg
+          aria-hidden="true"
           className="h-5 w-5"
           fill="none"
           stroke="currentColor"

@@ -1,19 +1,6 @@
 import { PresetList } from '@/components/presets/preset-list';
-import { db } from '@/db';
-import { presets } from '@/db/schema';
-import { desc } from 'drizzle-orm';
 
-async function getPresets() {
-  try {
-    return await db.select().from(presets).orderBy(desc(presets.createdAt));
-  } catch {
-    return [];
-  }
-}
-
-export default async function PresetsPage() {
-  const presetsData = await getPresets();
-
+export default function PresetsPage() {
   return (
     <div className="space-y-6">
       <div>
@@ -23,7 +10,7 @@ export default async function PresetsPage() {
         </p>
       </div>
 
-      <PresetList initialPresets={presetsData} />
+      <PresetList />
     </div>
   );
 }

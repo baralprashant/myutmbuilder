@@ -9,9 +9,14 @@ interface BulkModeToggleProps {
 
 export function BulkModeToggle({ mode, onChange }: BulkModeToggleProps) {
   return (
-    <div className="inline-flex rounded-lg border border-border p-1">
+    <div
+      role="group"
+      aria-label="Bulk generation mode"
+      className="inline-flex rounded-lg border border-border p-1"
+    >
       <button
         type="button"
+        aria-pressed={mode === 'matrix'}
         onClick={() => onChange('matrix')}
         className={cn(
           'rounded-md px-4 py-2 text-sm font-medium transition-colors',
@@ -24,6 +29,7 @@ export function BulkModeToggle({ mode, onChange }: BulkModeToggleProps) {
       </button>
       <button
         type="button"
+        aria-pressed={mode === 'rows'}
         onClick={() => onChange('rows')}
         className={cn(
           'rounded-md px-4 py-2 text-sm font-medium transition-colors',

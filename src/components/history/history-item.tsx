@@ -3,10 +3,10 @@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { CopyButton } from '@/components/utm/copy-button';
-import type { UtmLink } from '@/db/schema';
+import type { SavedLink } from '@/lib/storage/types';
 
 interface HistoryItemProps {
-  link: UtmLink;
+  link: SavedLink;
   onDelete?: (id: string) => void;
 }
 
@@ -38,10 +38,12 @@ export function HistoryItem({ link, onDelete }: HistoryItemProps) {
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label={`Delete link ${link.label || link.fullUrl}`}
                 className="text-destructive hover:text-destructive"
                 onClick={() => onDelete(link.id)}
               >
                 <svg
+                  aria-hidden="true"
                   className="h-4 w-4"
                   fill="none"
                   stroke="currentColor"

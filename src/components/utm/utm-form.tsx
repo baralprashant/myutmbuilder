@@ -7,41 +7,54 @@ import { UrlInput } from './url-input';
 import { UtmField } from './utm-field';
 import { UtmPreview } from './utm-preview';
 import { CopyButton } from './copy-button';
-import { buildUtmUrl } from '@/lib/utm/builder';
+import { buildUtmUrl, type UtmParams } from '@/lib/utm/builder';
 import { validateUrl } from '@/lib/utm/validator';
 import { utmFormSchema } from '@/validations/utm';
 import { useToast } from '@/components/ui/toast';
-import type { Preset } from '@/db/schema';
+import { useLocalCollection } from '@/hooks/use-local-collection';
+import {
+  createLink,
+  savedLinks,
+  savedPresets,
+} from '@/lib/storage/collections';
+import type { SavedPreset } from '@/lib/storage/types';
+import { PlatformPicker } from './platform-picker';
+import { PasteUrl } from './paste-url';
+import { Ga4ChannelNotice } from './ga4-channel-notice';
+import type { Platform, PlatformId } from '@/lib/platforms';
+import { capture } from '@/lib/analytics/events';
+import { containsMacro } from '@/lib/utm/macros';
 
 interface UtmFormProps {
-  presets?: Preset[];
-  onSave?: (data: {
-    baseUrl: string;
-    utmSource: string;
-    utmMedium: string;
-    utmCampaign: string;
-    utmId?: string;
-    utmTerm?: string;
-    utmContent?: string;
-    fullUrl: string;
-    label?: string;
-  }) => Promise<void>;
+  /** Preselects a platform, used by the per-platform landing pages. */
+  initialPlatform?: Platform;
 }
 
-export function UtmForm({ presets = [], onSave }: UtmFormProps) {
+export function UtmForm({ initialPlatform }: UtmFormProps = {}) {
   const { addToast } = useToast();
+  const presets = useLocalCollection(savedPresets);
+
+  const seed = initialPlatform?.defaults;
   const [saving, setSaving] = useState(false);
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(
+    Boolean(seed?.id || seed?.term || seed?.content)
+  );
 
   // Form state
   const [baseUrl, setBaseUrl] = useState('');
-  const [source, setSource] = useState('');
-  const [medium, setMedium] = useState('');
-  const [campaign, setCampaign] = useState('');
-  const [utmId, setUtmId] = useState('');
-  const [term, setTerm] = useState('');
-  const [content, setContent] = useState('');
+  const [source, setSource] = useState(seed?.source ?? '');
+  const [medium, setMedium] = useState(seed?.medium ?? '');
+  const [campaign, setCampaign] = useState(seed?.campaign ?? '');
+  const [utmId, setUtmId] = useState(seed?.id ?? '');
+  const [term, setTerm] = useState(seed?.term ?? '');
+  const [content, setContent] = useState(seed?.content ?? '');
   const [label, setLabel] = useState('');
+  const [platformId, setPlatformId] = useState<PlatformId | null>(
+    initialPlatform?.id ?? null
+  );
+  const [platform, setPlatform] = useState<Platform | null>(
+    initialPlatform ?? null
+  );
 
   // Validation errors
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -67,13 +80,76 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
     }
   }, [baseUrl, source, medium, campaign, utmId, term, content]);
 
+  const insertMacro = useCallback(
+    (setter: (value: string) => void, token: string) => {
+      setter(token);
+      capture({
+        name: 'macro_inserted',
+        platform: platformId ?? 'none',
+        token,
+      });
+    },
+    [platformId]
+  );
+
+  // LinkedIn maps dynamic values in Campaign Manager rather than in the URL,
+  // so no macro buttons are offered for it.
+  const inlineMacros =
+    platform && platform.inlineMacros ? platform.macros : undefined;
+
   // Check if form is valid
   const isValid = useMemo(() => {
     return !!generatedUrl;
   }, [generatedUrl]);
 
+  // Applying a platform fills in the values it recommends, including the
+  // macros that platform substitutes at click time.
+  const applyPlatform = useCallback(
+    (next: Platform | null) => {
+      setPlatform(next);
+      setPlatformId(next?.id ?? null);
+      if (!next) return;
+
+      // Every field is overwritten, including with an empty string, so that
+      // switching platforms cannot leave a macro belonging to the previous one
+      // behind. Meta's {{campaign.id}} in utm_id would otherwise survive a
+      // switch to TikTok and never resolve.
+      const { defaults } = next;
+      setSource(defaults.source);
+      setMedium(defaults.medium);
+      setCampaign(defaults.campaign ?? '');
+      setUtmId(defaults.id ?? '');
+      setTerm(defaults.term ?? '');
+      setContent(defaults.content ?? '');
+      if (defaults.id || defaults.term || defaults.content) setShowAdvanced(true);
+
+      capture({ name: 'platform_selected', platform: next.id });
+      addToast(`Applied ${next.name} defaults.`, 'success');
+    },
+    [addToast]
+  );
+
+  const handleParsedUrl = useCallback(
+    (parsedBaseUrl: string, parsed: Partial<UtmParams>) => {
+      // The pasted URL becomes the whole state, so a parameter it does not
+      // carry is cleared rather than left over from whatever was there before.
+      setBaseUrl(parsedBaseUrl);
+      setSource(parsed.source ?? '');
+      setMedium(parsed.medium ?? '');
+      setCampaign(parsed.campaign ?? '');
+      setUtmId(parsed.id ?? '');
+      setTerm(parsed.term ?? '');
+      setContent(parsed.content ?? '');
+      if (parsed.id || parsed.term || parsed.content) setShowAdvanced(true);
+
+      capture({ name: 'url_pasted' });
+      addToast('Loaded values from the pasted URL.', 'success');
+    },
+    [addToast]
+  );
+
   // Load preset
-  const loadPreset = useCallback((preset: Preset) => {
+  const loadPreset = useCallback((preset: SavedPreset) => {
     if (preset.defaultSource) setSource(preset.defaultSource);
     if (preset.defaultMedium) setMedium(preset.defaultMedium);
     if (preset.defaultCampaign) setCampaign(preset.defaultCampaign);
@@ -85,7 +161,7 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
 
   // Handle save
   const handleSave = async () => {
-    if (!generatedUrl || !onSave) return;
+    if (!generatedUrl) return;
 
     // Validate with Zod
     const result = utmFormSchema.safeParse({
@@ -112,8 +188,8 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
     setErrors({});
     setSaving(true);
 
-    try {
-      await onSave({
+    const outcome = savedLinks.add(
+      createLink({
         baseUrl: result.data.baseUrl,
         utmSource: result.data.utmSource,
         utmMedium: result.data.utmMedium,
@@ -123,13 +199,27 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
         utmContent: result.data.utmContent,
         fullUrl: generatedUrl,
         label: result.data.label,
+      })
+    );
+
+    setSaving(false);
+
+    if (outcome.ok) {
+      capture({
+        name: 'link_saved',
+        hasMacro: containsMacro(generatedUrl),
+        platform: platformId ?? undefined,
       });
-      addToast('Link saved successfully!', 'success');
-    } catch {
-      addToast('Failed to save link', 'error');
-    } finally {
-      setSaving(false);
+      addToast('Link saved to this browser.', 'success');
+      return;
     }
+
+    addToast(
+      outcome.reason === 'quota'
+        ? 'Browser storage is full. Delete some saved links and try again.'
+        : 'Could not save. Browser storage is unavailable.',
+      'error'
+    );
   };
 
   // Reset form
@@ -152,11 +242,21 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
           <CardTitle>Build Your UTM Link</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
+          <PlatformPicker selected={platformId} onSelect={applyPlatform} />
+
+          <PasteUrl onParsed={handleParsedUrl} />
+
           {/* Preset selector */}
           {presets.length > 0 && (
             <div className="space-y-2">
-              <p className="text-sm font-medium">Quick Load Preset</p>
-              <div className="flex flex-wrap gap-2">
+              <h2 className="text-sm font-medium" id="quick-load-presets">
+                Quick Load Preset
+              </h2>
+              <div
+                className="flex flex-wrap gap-2"
+                role="group"
+                aria-labelledby="quick-load-presets"
+              >
                 {presets.map((preset) => (
                   <Button
                     key={preset.id}
@@ -209,18 +309,29 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
               required
               error={errors.utmCampaign}
               description="utm_campaign"
+              macros={inlineMacros}
+              onInsertMacro={(token) => insertMacro(setCampaign, token)}
             />
           </div>
+
+          <Ga4ChannelNotice
+            source={source}
+            medium={medium}
+            onApplySuggestion={setMedium}
+          />
 
           {/* Toggle Advanced Fields */}
           <Button
             type="button"
             variant="ghost"
             size="sm"
+            aria-expanded={showAdvanced}
+            aria-controls="utm-advanced-options"
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="gap-2"
           >
             <svg
+              aria-hidden="true"
               className={`h-4 w-4 transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
               fill="none"
               stroke="currentColor"
@@ -238,7 +349,7 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
 
           {/* Optional UTM Fields */}
           {showAdvanced && (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div id="utm-advanced-options" className="grid gap-4 sm:grid-cols-3">
               <UtmField
                 id="utmId"
                 label="Campaign ID"
@@ -247,15 +358,19 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
                 placeholder="abc123"
                 error={errors.utmId}
                 description="utm_id"
+                macros={inlineMacros}
+                onInsertMacro={(token) => insertMacro(setUtmId, token)}
               />
               <UtmField
                 id="utmTerm"
                 label="Term"
                 value={term}
                 onChange={setTerm}
-                placeholder="running+shoes"
+                placeholder="running shoes"
                 error={errors.utmTerm}
                 description="utm_term"
+                macros={inlineMacros}
+                onInsertMacro={(token) => insertMacro(setTerm, token)}
               />
               <UtmField
                 id="utmContent"
@@ -265,12 +380,14 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
                 placeholder="banner_v1, cta_blue"
                 error={errors.utmContent}
                 description="utm_content"
+                macros={inlineMacros}
+                onInsertMacro={(token) => insertMacro(setContent, token)}
               />
             </div>
           )}
 
           {/* Label for saving */}
-          {onSave && (
+          {(
             <UtmField
               id="label"
               label="Label (optional)"
@@ -311,7 +428,7 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
               </div>
               <div className="flex flex-wrap gap-2">
                 <CopyButton text={generatedUrl} />
-                {onSave && (
+                {(
                   <Button
                     onClick={handleSave}
                     loading={saving}
@@ -319,6 +436,7 @@ export function UtmForm({ presets = [], onSave }: UtmFormProps) {
                     variant="secondary"
                   >
                     <svg
+                      aria-hidden="true"
                       className="h-4 w-4"
                       fill="none"
                       stroke="currentColor"

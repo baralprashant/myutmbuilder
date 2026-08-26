@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge } from '@/components/ui/badge';
+import { validateUrl } from '@/lib/utm/validator';
 import { cn } from '@/lib/utils';
 
 interface UtmPreviewProps {
@@ -36,6 +37,12 @@ export function UtmPreview({
     );
   }
 
+  // Show the URL the builder will actually produce. Previously this always
+  // appended "?", so a base URL that already had a query string rendered
+  // "?a=1?utm_source=" while the generated link correctly used "&".
+  const normalizedBase = validateUrl(baseUrl).normalized ?? baseUrl.trim();
+  const separator = normalizedBase.includes('?') ? '&' : '?';
+
   const params: { name: string; value: string; color: string }[] = [];
 
   if (source) params.push({ name: 'utm_source', value: source.toLowerCase(), color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' });
@@ -50,10 +57,12 @@ export function UtmPreview({
       <p className="text-sm font-medium text-muted-foreground">Preview</p>
       <div className="rounded-md border border-border bg-muted/50 p-4">
         <div className="break-all font-mono text-sm">
-          <span className="text-foreground">{baseUrl || 'https://...'}</span>
+          <span className="text-foreground">
+            {normalizedBase || 'https://...'}
+          </span>
           {params.length > 0 && (
             <>
-              <span className="text-muted-foreground">?</span>
+              <span className="text-muted-foreground">{separator}</span>
               {params.map((param, index) => (
                 <span key={param.name}>
                   {index > 0 && <span className="text-muted-foreground">&</span>}

@@ -1,3 +1,8 @@
+import {
+  encodeValuePreservingMacros,
+  normalizeUtmValue,
+} from './macros';
+
 export interface UtmParams {
   source: string;
   medium: string;
@@ -18,7 +23,11 @@ export interface GeneratedUrl {
 }
 
 /**
- * Builds a complete UTM URL from base URL and parameters
+ * Builds a complete UTM URL from base URL and parameters.
+ *
+ * The query string is assembled by hand rather than through
+ * URLSearchParams.toString() so that ad platform macros survive as literal
+ * text. Everything else is encoded exactly as URLSearchParams would.
  */
 export function buildUtmUrl(
   baseUrl: string,
@@ -28,25 +37,38 @@ export function buildUtmUrl(
   const url = new URL(baseUrl);
 
   const normalize = (value: string) =>
-    options.normalize ? value.toLowerCase().trim() : value.trim();
+    options.normalize ? normalizeUtmValue(value) : value.trim();
 
-  // Required parameters
-  url.searchParams.set('utm_source', normalize(params.source));
-  url.searchParams.set('utm_medium', normalize(params.medium));
-  url.searchParams.set('utm_campaign', normalize(params.campaign));
+  const utmEntries: Array<[string, string]> = [
+    ['utm_source', normalize(params.source)],
+    ['utm_medium', normalize(params.medium)],
+    ['utm_campaign', normalize(params.campaign)],
+  ];
 
-  // Optional parameters
-  if (params.id) {
-    url.searchParams.set('utm_id', normalize(params.id));
-  }
-  if (params.term) {
-    url.searchParams.set('utm_term', normalize(params.term));
-  }
-  if (params.content) {
-    url.searchParams.set('utm_content', normalize(params.content));
-  }
+  if (params.id) utmEntries.push(['utm_id', normalize(params.id)]);
+  if (params.term) utmEntries.push(['utm_term', normalize(params.term)]);
+  if (params.content) utmEntries.push(['utm_content', normalize(params.content)]);
 
-  return url.toString();
+  // Existing query parameters are preserved, but a utm_* key already present
+  // on the base URL is replaced rather than duplicated.
+  const utmKeys = new Set(utmEntries.map(([key]) => key));
+  const preserved = [...url.searchParams.entries()].filter(
+    ([key]) => !utmKeys.has(key)
+  );
+
+  const query = [...preserved, ...utmEntries]
+    .map(
+      ([key, value]) =>
+        `${encodeValuePreservingMacros(key)}=${encodeValuePreservingMacros(value)}`
+    )
+    .join('&');
+
+  // The fragment must stay last, so it is detached before the query is built.
+  const fragment = url.hash;
+  url.search = '';
+  url.hash = '';
+
+  return `${url.toString()}${query ? `?${query}` : ''}${fragment}`;
 }
 
 /**
@@ -98,12 +120,46 @@ export interface BulkMatrix {
 }
 
 /**
- * Generates multiple UTM URLs from a matrix of values (all combinations)
+ * Upper bound on how many URLs a single bulk operation may produce.
+ * Matrix mode multiplies its inputs, so modest lists explode quickly:
+ * 20 values in each of four fields is already 160,000 combinations,
+ * which locks up the browser during render.
+ */
+export const MAX_BULK_URLS = 1000;
+
+/**
+ * Counts the combinations a matrix would produce without building any of them.
+ */
+export function countBulkMatrixCombinations(matrix: BulkMatrix): number {
+  const optionalCount = (values?: string[]) =>
+    values?.length ? values.length : 1;
+
+  return (
+    matrix.baseUrls.length *
+    matrix.sources.length *
+    matrix.mediums.length *
+    matrix.campaigns.length *
+    optionalCount(matrix.ids) *
+    optionalCount(matrix.terms) *
+    optionalCount(matrix.contents)
+  );
+}
+
+/**
+ * Generates multiple UTM URLs from a matrix of values (all combinations).
+ * Throws when the matrix would exceed MAX_BULK_URLS.
  */
 export function generateBulkUrlsMatrix(
   matrix: BulkMatrix,
   options: BuildUtmOptions = { normalize: true }
 ): GeneratedUrl[] {
+  const total = countBulkMatrixCombinations(matrix);
+  if (total > MAX_BULK_URLS) {
+    throw new RangeError(
+      `This matrix would generate ${total.toLocaleString()} URLs, above the limit of ${MAX_BULK_URLS.toLocaleString()}.`
+    );
+  }
+
   const results: GeneratedUrl[] = [];
 
   const ids = matrix.ids?.length ? matrix.ids : [undefined];
@@ -155,12 +211,19 @@ export interface BulkRow {
 }
 
 /**
- * Generates UTM URLs from individual rows (row-by-row mode)
+ * Generates UTM URLs from individual rows (row-by-row mode).
+ * Throws when there are more rows than MAX_BULK_URLS.
  */
 export function generateBulkUrlsRows(
   rows: BulkRow[],
   options: BuildUtmOptions = { normalize: true }
 ): GeneratedUrl[] {
+  if (rows.length > MAX_BULK_URLS) {
+    throw new RangeError(
+      `${rows.length.toLocaleString()} rows is above the limit of ${MAX_BULK_URLS.toLocaleString()}.`
+    );
+  }
+
   return rows.map((row) => {
     const params: UtmParams = {
       source: row.source,

@@ -4,9 +4,14 @@ import { useState } from 'react';
 import { BulkModeToggle } from '@/components/bulk/bulk-mode-toggle';
 import { BulkMatrixForm } from '@/components/bulk/bulk-matrix-form';
 import { BulkRowsForm } from '@/components/bulk/bulk-rows-form';
-import { BulkResults } from '@/components/bulk/bulk-results';
+import {
+  BulkResults,
+  type SaveAllResult,
+} from '@/components/bulk/bulk-results';
 import { useToast } from '@/components/ui/toast';
-import type { GeneratedUrl } from '@/lib/utm/builder';
+import { createLink, savedLinks } from '@/lib/storage/collections';
+import { buildUtmUrl, type GeneratedUrl } from '@/lib/utm/builder';
+import { capture } from '@/lib/analytics/events';
 
 export default function BulkPage() {
   const { addToast } = useToast();
@@ -15,30 +20,37 @@ export default function BulkPage() {
 
   const handleGenerate = (urls: GeneratedUrl[]) => {
     setGeneratedUrls(urls);
-    addToast(`Generated ${urls.length} URL(s)!`, 'success');
+    capture({ name: 'bulk_generated', mode, count: urls.length });
+    addToast(`Generated ${urls.length.toLocaleString()} URL(s).`, 'success');
   };
 
   const handleClear = () => {
     setGeneratedUrls([]);
   };
 
-  const handleSaveAll = async () => {
-    // Save all generated URLs to the database
-    for (const url of generatedUrls) {
-      await fetch('/api/utm-links', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          baseUrl: url.baseUrl,
-          utmSource: url.params.source,
-          utmMedium: url.params.medium,
-          utmCampaign: url.params.campaign,
-          utmId: url.params.id,
-          utmTerm: url.params.term,
-          utmContent: url.params.content,
-        }),
-      });
+  const handleSaveAll = async (): Promise<SaveAllResult> => {
+    // One local write for the whole batch instead of a request per URL.
+    const created = generatedUrls.map((url) =>
+      createLink({
+        baseUrl: url.baseUrl,
+        utmSource: url.params.source,
+        utmMedium: url.params.medium,
+        utmCampaign: url.params.campaign,
+        utmId: url.params.id,
+        utmTerm: url.params.term,
+        utmContent: url.params.content,
+        fullUrl: url.fullUrl || buildUtmUrl(url.baseUrl, url.params),
+      })
+    );
+
+    const outcome = savedLinks.replace([...created, ...savedLinks.getSnapshot()]);
+
+    if (outcome.ok) {
+      capture({ name: 'bulk_saved', count: created.length });
+      return { saved: created.length, failed: 0 };
     }
+
+    return { saved: 0, failed: created.length };
   };
 
   return (

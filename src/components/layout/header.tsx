@@ -1,5 +1,8 @@
 import Link from 'next/link';
+import { siteConfig } from '@/lib/site';
+import { isAuthConfigured } from '@/lib/auth/env';
 import { Nav } from './nav';
+import { AuthLink } from './auth-link';
 import { ThemeToggle } from './theme-toggle';
 
 export function Header() {
@@ -9,6 +12,7 @@ export function Header() {
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2">
             <svg
+              aria-hidden="true"
               className="h-6 w-6 text-primary"
               fill="none"
               stroke="currentColor"
@@ -21,11 +25,14 @@ export function Header() {
                 d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
               />
             </svg>
-            <span className="font-semibold">UTM Builder</span>
+            <span className="font-semibold">{siteConfig.name}</span>
           </Link>
           <Nav />
         </div>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          {isAuthConfigured() && <AuthLink />}
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

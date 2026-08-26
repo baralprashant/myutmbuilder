@@ -26,5 +26,3 @@ export const db = new Proxy({} as ReturnType<typeof createDb>, {
     return (_db as unknown as Record<string | symbol, unknown>)[prop];
   },
 });
-
-export type Database = ReturnType<typeof createDb>;

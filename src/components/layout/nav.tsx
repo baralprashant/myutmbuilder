@@ -9,6 +9,7 @@ const navItems = [
   { href: '/bulk', label: 'Bulk' },
   { href: '/history', label: 'History' },
   { href: '/presets', label: 'Presets' },
+  { href: '/pricing', label: 'Pricing' },
 ];
 
 export function Nav() {

@@ -8,7 +8,6 @@ import { useState, useMemo } from 'react';
 interface UrlInputProps {
   value: string;
   onChange: (value: string) => void;
-  onValidChange?: (isValid: boolean, normalizedUrl?: string) => void;
   error?: string;
   className?: string;
 }
@@ -16,7 +15,6 @@ interface UrlInputProps {
 export function UrlInput({
   value,
   onChange,
-  onValidChange,
   error: externalError,
   className,
 }: UrlInputProps) {
@@ -30,29 +28,8 @@ export function UrlInput({
     return validateUrl(value);
   }, [value, touched]);
 
-  // Call onValidChange in the change handler instead of an effect
-  const handleChange = (newValue: string) => {
-    onChange(newValue);
-    if (touched && onValidChange) {
-      const result = validateUrl(newValue);
-      if (result.valid) {
-        onValidChange(true, result.normalized);
-      } else {
-        onValidChange(false);
-      }
-    }
-  };
-
   const handleBlur = () => {
     setTouched(true);
-    if (value && onValidChange) {
-      const result = validateUrl(value);
-      if (result.valid) {
-        onValidChange(true, result.normalized);
-      } else {
-        onValidChange(false);
-      }
-    }
   };
 
   const error = externalError || (touched && !validationResult.valid ? validationResult.error : undefined);
@@ -68,7 +45,7 @@ export function UrlInput({
           name="baseUrl"
           type="url"
           value={value}
-          onChange={(e) => handleChange(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
           onBlur={handleBlur}
           placeholder="https://example.com/page"
           error={!!error}

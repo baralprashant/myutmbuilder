@@ -73,7 +73,17 @@ body {
   @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
 }
 
-/* Smooth transitions */
-* {
-  @apply transition-colors duration-200;
+/* Components opt into transitions individually. A universal `*` transition
+   animates every colour change on every element, which costs paint work on
+   large lists such as bulk results. */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

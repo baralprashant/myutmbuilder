@@ -1,59 +1,78 @@
-import { pgTable, text, timestamp, uuid, boolean, integer } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, uuid, index } from 'drizzle-orm/pg-core';
+import { user } from './auth-schema';
+
+// Better Auth owns these tables. They are re-exported so the Drizzle adapter,
+// drizzle-kit and application queries all see one schema.
+export * from './auth-schema';
 
 // UTM Links table - stores all generated URLs
-export const utmLinks = pgTable('utm_links', {
-  id: uuid('id').defaultRandom().primaryKey(),
+export const utmLinks = pgTable(
+  'utm_links',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
 
-  // Base URL
-  baseUrl: text('base_url').notNull(),
+    // Owner. Cloud sync is per account, and deleting an account takes its
+    // links with it.
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  // UTM Parameters (required)
-  utmSource: text('utm_source').notNull(),
-  utmMedium: text('utm_medium').notNull(),
-  utmCampaign: text('utm_campaign').notNull(),
+    // Base URL
+    baseUrl: text('base_url').notNull(),
 
-  // UTM Parameters (optional)
-  utmId: text('utm_id'),
-  utmTerm: text('utm_term'),
-  utmContent: text('utm_content'),
+    // UTM Parameters (required)
+    utmSource: text('utm_source').notNull(),
+    utmMedium: text('utm_medium').notNull(),
+    utmCampaign: text('utm_campaign').notNull(),
 
-  // Generated full URL
-  fullUrl: text('full_url').notNull(),
+    // UTM Parameters (optional)
+    utmId: text('utm_id'),
+    utmTerm: text('utm_term'),
+    utmContent: text('utm_content'),
 
-  // Metadata
-  label: text('label'),
+    // Generated full URL
+    fullUrl: text('full_url').notNull(),
 
-  // Timestamps
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+    // Metadata
+    label: text('label'),
+
+    // Timestamps
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    // Every history query filters by owner and orders by created_at descending.
+    index('utm_links_user_created_idx').on(table.userId, table.createdAt.desc()),
+  ]
+);
 
 // Presets table - stores reusable UTM configurations
-export const presets = pgTable('presets', {
-  id: uuid('id').defaultRandom().primaryKey(),
+export const presets = pgTable(
+  'presets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
 
-  // Preset name (required)
-  name: text('name').notNull(),
-  description: text('description'),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  // UTM defaults (all optional - can be partial templates)
-  defaultSource: text('default_source'),
-  defaultMedium: text('default_medium'),
-  defaultCampaign: text('default_campaign'),
-  defaultId: text('default_id'),
-  defaultTerm: text('default_term'),
-  defaultContent: text('default_content'),
+    // Preset name (required)
+    name: text('name').notNull(),
+    description: text('description'),
 
-  // Whether to auto-apply lowercase
-  autoLowercase: boolean('auto_lowercase').default(true).notNull(),
+    // UTM defaults (all optional - can be partial templates)
+    defaultSource: text('default_source'),
+    defaultMedium: text('default_medium'),
+    defaultCampaign: text('default_campaign'),
+    defaultId: text('default_id'),
+    defaultTerm: text('default_term'),
+    defaultContent: text('default_content'),
 
-  // Usage tracking
-  usageCount: integer('usage_count').default(0).notNull(),
-  lastUsedAt: timestamp('last_used_at'),
-
-  // Timestamps
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+    // Timestamps
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('presets_user_idx').on(table.userId)]
+);
 
 // Types inferred from schema
 export type UtmLink = typeof utmLinks.$inferSelect;

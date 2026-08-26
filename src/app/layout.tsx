@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
+import { siteConfig } from '@/lib/site';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { ToastProvider } from '@/components/ui/toast';
 import { Header } from '@/components/layout/header';
+import { Footer } from '@/components/layout/footer';
+import { AnalyticsProvider } from '@/components/providers/analytics-provider';
 import './globals.css';
 
 const geistSans = Geist({
@@ -16,9 +19,32 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'UTM Builder - Create Campaign Tracking URLs',
-  description:
-    'Build UTM tracking URLs for your marketing campaigns. Generate, save, and manage campaign links with ease.',
+  // Without metadataBase every Open Graph and canonical URL is emitted
+  // relative, which breaks link previews.
+  metadataBase: new URL(siteConfig.url),
+  title: {
+    default: `${siteConfig.title} | ${siteConfig.name}`,
+    template: `%s | ${siteConfig.name}`,
+  },
+  description: siteConfig.description,
+  applicationName: siteConfig.name,
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    siteName: siteConfig.name,
+    title: siteConfig.title,
+    description: siteConfig.description,
+    url: '/',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: siteConfig.title,
+    description: siteConfig.description,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default function RootLayout({
@@ -31,12 +57,14 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background antialiased`}
       >
+        <AnalyticsProvider />
         <ThemeProvider>
           <ToastProvider>
             <Header />
             <main className="container mx-auto max-w-5xl px-4 py-8">
               {children}
             </main>
+            <Footer />
           </ToastProvider>
         </ThemeProvider>
       </body>

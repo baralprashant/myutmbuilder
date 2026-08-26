@@ -1,4 +1,4 @@
-import type { UtmLink } from '@/db/schema';
+import type { SavedLink } from '@/lib/storage/types';
 
 export interface CsvExportOptions {
   includeHeaders?: boolean;
@@ -13,10 +13,17 @@ function escapeCsvValue(value: string | null | undefined): string {
     return '';
   }
 
-  const str = String(value);
+  let str = String(value);
 
-  // If value contains comma, quote, or newline, wrap in quotes and escape internal quotes
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  // Spreadsheet applications execute cells beginning with these characters, and
+  // any visitor can put arbitrary text into a label or URL. Prefix with a single
+  // quote so the value is shown literally rather than evaluated.
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+
+  // \r matters as much as \n: a bare carriage return splits the row.
+  if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
 
@@ -27,7 +34,7 @@ function escapeCsvValue(value: string | null | undefined): string {
  * Generates CSV content from UTM links
  */
 export function generateCsv(
-  links: UtmLink[],
+  links: SavedLink[],
   options: CsvExportOptions = {}
 ): string {
   const { includeHeaders = true } = options;
@@ -55,7 +62,7 @@ export function generateCsv(
     escapeCsvValue(link.utmTerm),
     escapeCsvValue(link.utmContent),
     escapeCsvValue(link.label),
-    escapeCsvValue(link.createdAt.toISOString()),
+    escapeCsvValue(link.createdAt),
   ]);
 
   const csvRows = includeHeaders ? [headers, ...rows] : rows;

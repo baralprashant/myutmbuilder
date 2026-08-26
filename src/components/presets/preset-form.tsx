@@ -7,21 +7,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { presetFormSchema } from '@/validations/preset';
-import type { Preset } from '@/db/schema';
+import type { PresetInput } from './preset-list';
+import type { SavedPreset } from '@/lib/storage/types';
 
 interface PresetFormProps {
-  preset?: Preset;
-  onSubmit: (data: {
-    name: string;
-    description?: string;
-    defaultSource?: string;
-    defaultMedium?: string;
-    defaultCampaign?: string;
-    defaultId?: string;
-    defaultTerm?: string;
-    defaultContent?: string;
-    autoLowercase?: boolean;
-  }) => Promise<void>;
+  preset?: SavedPreset;
+  onSubmit: (data: PresetInput) => Promise<void>;
   onCancel?: () => void;
 }
 
@@ -50,7 +41,6 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
       defaultId: utmId || undefined,
       defaultTerm: term || undefined,
       defaultContent: content || undefined,
-      autoLowercase: true,
     };
 
     const result = presetFormSchema.safeParse(data);
@@ -91,9 +81,13 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., Newsletter Campaign"
               error={!!errors.name}
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? 'name-error' : undefined}
             />
             {errors.name && (
-              <p className="text-sm text-destructive">{errors.name}</p>
+              <p id="name-error" className="text-sm text-destructive">
+                {errors.name}
+              </p>
             )}
           </div>
 
@@ -105,7 +99,15 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe when to use this preset"
               rows={2}
+              error={!!errors.description}
+              aria-invalid={!!errors.description}
+              aria-describedby={errors.description ? 'description-error' : undefined}
             />
+            {errors.description && (
+              <p id="description-error" className="text-sm text-destructive">
+                {errors.description}
+              </p>
+            )}
           </div>
 
           <div className="border-t pt-4">
@@ -119,6 +121,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="source"
                   value={source}
+                  error={!!errors.defaultSource}
+                  aria-invalid={!!errors.defaultSource}
                   onChange={(e) => setSource(e.target.value)}
                   placeholder="e.g., newsletter"
                 />
@@ -129,6 +133,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="medium"
                   value={medium}
+                  error={!!errors.defaultMedium}
+                  aria-invalid={!!errors.defaultMedium}
                   onChange={(e) => setMedium(e.target.value)}
                   placeholder="e.g., email"
                 />
@@ -139,6 +145,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="campaign"
                   value={campaign}
+                  error={!!errors.defaultCampaign}
+                  aria-invalid={!!errors.defaultCampaign}
                   onChange={(e) => setCampaign(e.target.value)}
                   placeholder="e.g., weekly_update"
                 />
@@ -149,6 +157,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="utmId"
                   value={utmId}
+                  error={!!errors.defaultId}
+                  aria-invalid={!!errors.defaultId}
                   onChange={(e) => setUtmId(e.target.value)}
                   placeholder="e.g., abc123"
                 />
@@ -159,6 +169,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="term"
                   value={term}
+                  error={!!errors.defaultTerm}
+                  aria-invalid={!!errors.defaultTerm}
                   onChange={(e) => setTerm(e.target.value)}
                   placeholder="e.g., keyword"
                 />
@@ -169,6 +181,8 @@ export function PresetForm({ preset, onSubmit, onCancel }: PresetFormProps) {
                 <Input
                   id="content"
                   value={content}
+                  error={!!errors.defaultContent}
+                  aria-invalid={!!errors.defaultContent}
                   onChange={(e) => setContent(e.target.value)}
                   placeholder="e.g., banner_v1"
                 />

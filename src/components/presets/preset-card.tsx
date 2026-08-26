@@ -3,11 +3,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import type { Preset } from '@/db/schema';
+import type { SavedPreset } from '@/lib/storage/types';
 
 interface PresetCardProps {
-  preset: Preset;
-  onEdit?: (preset: Preset) => void;
+  preset: SavedPreset;
+  onEdit?: (preset: SavedPreset) => void;
   onDelete?: (id: string) => void;
 }
 
@@ -33,9 +33,6 @@ export function PresetCard({ preset, onEdit, onDelete }: PresetCardProps) {
               </p>
             )}
           </div>
-          <Badge variant="secondary">
-            Used {preset.usageCount} time{preset.usageCount !== 1 ? 's' : ''}
-          </Badge>
         </div>
       </CardHeader>
       <CardContent>

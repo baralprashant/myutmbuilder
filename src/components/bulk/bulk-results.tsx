@@ -8,17 +8,32 @@ import { CopyButton } from '@/components/utm/copy-button';
 import { useToast } from '@/components/ui/toast';
 import { copyMultipleUrls } from '@/lib/clipboard';
 import { generateBulkCsv, downloadCsv } from '@/lib/csv/export';
+import { capture } from '@/lib/analytics/events';
 import type { GeneratedUrl } from '@/lib/utm/builder';
+
+export interface SaveAllResult {
+  saved: number;
+  failed: number;
+}
 
 interface BulkResultsProps {
   urls: GeneratedUrl[];
   onClear: () => void;
-  onSaveAll?: () => Promise<void>;
+  onSaveAll?: () => Promise<SaveAllResult>;
 }
+
+/**
+ * Rendering every generated URL locks up the browser on large batches,
+ * so the list is capped and the full set stays available via copy and export.
+ */
+const MAX_VISIBLE_RESULTS = 100;
 
 export function BulkResults({ urls, onClear, onSaveAll }: BulkResultsProps) {
   const { addToast } = useToast();
   const [saving, setSaving] = useState(false);
+
+  const visibleUrls = urls.slice(0, MAX_VISIBLE_RESULTS);
+  const hiddenCount = urls.length - visibleUrls.length;
 
   const handleCopyAll = async () => {
     const allUrls = urls.map((u) => u.fullUrl);
@@ -33,15 +48,27 @@ export function BulkResults({ urls, onClear, onSaveAll }: BulkResultsProps) {
   const handleExportCsv = () => {
     const csvContent = generateBulkCsv(urls);
     downloadCsv(csvContent, `bulk-utm-${Date.now()}.csv`);
-    addToast('CSV exported successfully!', 'success');
+
+    capture({ name: 'csv_exported', source: 'bulk', count: urls.length });
+    addToast(`Exported ${urls.length.toLocaleString()} URL(s).`, 'success');
   };
 
   const handleSaveAll = async () => {
     if (!onSaveAll) return;
     setSaving(true);
     try {
-      await onSaveAll();
-      addToast('All links saved successfully!', 'success');
+      const { saved, failed } = await onSaveAll();
+
+      if (failed === 0) {
+        addToast(`Saved ${saved.toLocaleString()} link(s).`, 'success');
+      } else if (saved === 0) {
+        addToast(`Failed to save all ${failed.toLocaleString()} link(s).`, 'error');
+      } else {
+        addToast(
+          `Saved ${saved.toLocaleString()} link(s), ${failed.toLocaleString()} failed.`,
+          'error'
+        );
+      }
     } catch {
       addToast('Failed to save links', 'error');
     } finally {
@@ -101,8 +128,15 @@ export function BulkResults({ urls, onClear, onSaveAll }: BulkResultsProps) {
         </div>
       </CardHeader>
       <CardContent>
-        <div className="max-h-[400px] space-y-2 overflow-y-auto">
-          {urls.map((url, index) => (
+        {hiddenCount > 0 && (
+          <p className="mb-3 rounded-md border border-border bg-muted p-3 text-sm text-muted-foreground">
+            Showing the first {MAX_VISIBLE_RESULTS.toLocaleString()} of{' '}
+            {urls.length.toLocaleString()} URLs. Use Copy All or Export CSV to get
+            all {urls.length.toLocaleString()}.
+          </p>
+        )}
+        <div className="max-h-100 space-y-2 overflow-y-auto">
+          {visibleUrls.map((url, index) => (
             <div
               key={index}
               className="flex items-start gap-3 rounded-md border border-border p-3"
