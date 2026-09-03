@@ -71,10 +71,30 @@ export default function PrivacyPage() {
 
       <LegalSection title="Analytics">
         <p>
-          We use PostHog to understand which features get used. It records page
-          views and product events such as which ad platform was selected. It is
-          loaded only when analytics is configured, and it is not used to build
-          advertising profiles or shared with ad networks.
+          We use Google Analytics 4 to understand which features get used. It
+          records page views and product events such as which ad platform was
+          selected, and it sets cookies in your browser to recognise returning
+          visits. It is loaded only when analytics is configured.
+        </p>
+        <p>
+          Google processes this data as our service provider, and also for its
+          own purposes under its own privacy policy. We do not enable Google
+          Signals or ads personalisation, so your activity here is not used to
+          build advertising audiences. We never send your campaign URLs, UTM
+          values or saved links to Google; only the event names and the small
+          set of properties listed above leave your browser.
+        </p>
+        <p>
+          You can opt out with Google&apos;s{' '}
+          <a
+            href="https://tools.google.com/dlpage/gaoptout"
+            target="_blank"
+            rel="noreferrer"
+          >
+            browser add-on
+          </a>
+          , or by blocking analytics in your browser. The builder works exactly
+          the same either way.
         </p>
       </LegalSection>
 
@@ -82,9 +102,8 @@ export default function PrivacyPage() {
         <ul>
           <li>Vercel, for hosting and request logs</li>
           <li>Neon, for the database</li>
-          <li>Google, for sign-in</li>
+          <li>Google, for sign-in and analytics</li>
           <li>Stripe, for payments</li>
-          <li>PostHog, for product analytics</li>
         </ul>
         <p>
           These are service providers acting on our behalf. We do not sell

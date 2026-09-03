@@ -1,47 +1,7 @@
 'use client';
 
-/**
- * Analytics is entirely optional. With no key configured the posthog-js bundle
- * is never even downloaded, and every capture call is a no-op, so the app runs
- * identically without it.
- */
-const KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
-const HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com';
-
-type PostHogClient = Awaited<typeof import('posthog-js')>['default'];
-
-let client: PostHogClient | null = null;
-let starting = false;
-
-export function isAnalyticsEnabled(): boolean {
-  return Boolean(KEY);
-}
-
-/**
- * Loads and initialises PostHog. The import is dynamic so the library stays
- * out of the main bundle for anyone who has not configured a key.
- */
-export async function startAnalytics(): Promise<void> {
-  if (!KEY || starting || client || typeof window === 'undefined') return;
-  starting = true;
-
-  try {
-    const { default: posthog } = await import('posthog-js');
-
-    posthog.init(KEY, {
-      api_host: HOST,
-      capture_pageview: true,
-      capture_pageleave: true,
-      persistence: 'localStorage',
-      autocapture: false,
-    });
-
-    client = posthog;
-  } catch {
-    // A blocked or failed analytics load must never break the page.
-    starting = false;
-  }
-}
+import { sendGAEvent } from '@next/third-parties/google';
+import { GA_MEASUREMENT_ID } from './config';
 
 /**
  * The events worth answering questions with: is bulk mode used at all, do
@@ -57,9 +17,37 @@ export type AnalyticsEvent =
   | { name: 'csv_exported'; source: 'history' | 'bulk'; count: number }
   | { name: 'url_pasted' };
 
+/** GA4 accepts only strings and numbers as event parameter values. */
+type EventParameters = Record<string, string | number>;
+
+/**
+ * GA4 reports read better when every parameter is snake_case, so the camelCase
+ * keys the event union uses are converted on the way out.
+ */
+function toSnakeCase(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+}
+
+/**
+ * Booleans are coerced inconsistently between gtag.js and the reporting API,
+ * so they are sent as explicit strings. Optional properties that came through
+ * as undefined are dropped rather than sent as the literal "undefined".
+ */
+function toEventParameters(properties: Record<string, unknown>): EventParameters {
+  const parameters: EventParameters = {};
+
+  for (const [key, value] of Object.entries(properties)) {
+    if (value === undefined || value === null) continue;
+    parameters[toSnakeCase(key)] =
+      typeof value === 'boolean' ? String(value) : (value as string | number);
+  }
+
+  return parameters;
+}
+
 export function capture(event: AnalyticsEvent): void {
-  if (!client) return;
+  if (!GA_MEASUREMENT_ID) return;
 
   const { name, ...properties } = event;
-  client.capture(name, properties);
+  sendGAEvent('event', name, toEventParameters(properties));
 }

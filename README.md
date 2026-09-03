@@ -52,7 +52,7 @@ or run the app.
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | In production | Canonical URLs, Open Graph tags, sitemap |
 | `DATABASE_URL` | Only for cloud sync | Neon Postgres connection string |
-| `NEXT_PUBLIC_POSTHOG_KEY` | No | Analytics and error tracking. Blank disables it and the library is never downloaded |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | No | Google Analytics 4 measurement ID. Blank disables it and the gtag script is never injected |
 
 ## Tech
 

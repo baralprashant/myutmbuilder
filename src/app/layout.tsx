@@ -5,7 +5,8 @@ import { ThemeProvider } from '@/components/providers/theme-provider';
 import { ToastProvider } from '@/components/ui/toast';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
-import { AnalyticsProvider } from '@/components/providers/analytics-provider';
+import { GoogleAnalytics } from '@next/third-parties/google';
+import { GA_MEASUREMENT_ID } from '@/lib/analytics/config';
 import './globals.css';
 
 const geistSans = Geist({
@@ -57,7 +58,6 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} min-h-screen bg-background antialiased`}
       >
-        <AnalyticsProvider />
         <ThemeProvider>
           <ToastProvider>
             <Header />
@@ -68,6 +68,7 @@ export default function RootLayout({
           </ToastProvider>
         </ThemeProvider>
       </body>
+      {GA_MEASUREMENT_ID && <GoogleAnalytics gaId={GA_MEASUREMENT_ID} />}
     </html>
   );
 }
